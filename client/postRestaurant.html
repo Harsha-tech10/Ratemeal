@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Post Restaurant Review | RateMeals</title>
+    <link rel="icon" href="/assets/logo.ico"/>
+    <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+    <main class="page">
+        <section class="card stack">
+            <div class="stack">
+                <h1>Create Restaurant</h1>
+            </div>
+            <div id="message" aria-live="polite"></div>
+            <form id="restaurant-form" class="stack">
+                <label>
+                    Restaurant Name:
+                    <input id="restaurant" name="restaurant" required>
+                </label>
+                <label>
+                    Cuisine:
+                    <input id="cuisine" name="cuisine">
+                </label>
+                <label>
+                    Rating:
+                    <input id="rest-rating" name="rest-rating" type="number" min="1" max="10">
+                </label>
+                <label>
+                    Date:
+                    <input id="visit-date" name="date" type="date">
+                </label>
+                <button type="submit">Post</button>
+            </form>
+            <p><a href="/dashboard.html">Back to Dashboard</a></p>
+        </section>
+    </main>
+    <script type="module">
+        import { createRestaurant } from "./services/apiService.js";
+        import { requireAuth } from "./auth/authGuards.js";
+
+        requireAuth();
+
+        const form = document.getElementById("restaurant-form");
+        const message = document.getElementById("message");
+
+        function showMessage(text, type) {
+            message.className = type;
+            message.textContent = text;
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            showMessage("", "");
+
+            try {
+                await createRestaurant({
+                    restName: document.getElementById("restaurant").value.trim(),
+                    cuisine: document.getElementById("cuisine").value.trim(),
+                    rating: document.getElementById("rest-rating").value || undefined,
+                    visitDate: document.getElementById("visit-date").value || undefined
+                });
+
+                form.reset();
+                showMessage("Restaurant created successfully.", "success");
+            } catch (error) {
+                showMessage(error.message || "Unable to create restaurant.", "error");
+            }
+        });
+    </script>
+</body>
+</html>

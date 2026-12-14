@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Reviews | RateMeals</title>
+    <link rel="icon" href="/assets/logo.ico"/>
+    <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+    <main class="page">
+        <section class="card stack shell">
+            <div class="stack">
+                <h1>Manage Reviews</h1>
+                <p class="muted">Review, update, and delete restaurants and meals from one place.</p>
+            </div>
+            <div id="message" aria-live="polite"></div>
+            <div class="row">
+                <a class="button-link" href="/postRestaurant.html">Create Restaurant</a>
+                <a class="button-link" href="/postMeal.html">Create Meal</a>
+                <a class="button-link" href="/dashboard.html">Dashboard</a>
+            </div>
+            <section class="stack">
+                <h2>Restaurants</h2>
+                <div id="restaurant-list" class="list"></div>
+            </section>
+            <section class="stack">
+                <h2>Meals</h2>
+                <div id="meal-list" class="list"></div>
+            </section>
+        </section>
+    </main>
+    <script type="module">
+        import {
+            deleteMeal,
+            deleteRestaurant,
+            getMeals,
+            getRestaurants,
+            updateMeal,
+            updateRestaurant
+        } from "./services/apiService.js";
+        import { requireAuth } from "./auth/authGuards.js";
+
+        requireAuth();
+
+        const message = document.getElementById("message");
+        const restaurantList = document.getElementById("restaurant-list");
+        const mealList = document.getElementById("meal-list");
+        let restaurants = [];
+        let meals = [];
+
+        function showMessage(text, type) {
+            message.className = type;
+            message.textContent = text;
+        }
+
+        // These options are reused in each meal form so restaurant edits stay in sync
+        // after a single refresh instead of rebuilding each card by hand.
+        function restaurantOptions(selectedId = "") {
+            return restaurants.map((restaurant) => `
+                <option value="${restaurant._id}" ${restaurant._id === selectedId ? "selected" : ""}>
+                    ${restaurant.restName}
+                </option>
+            `).join("");
+        }
+
+        function renderRestaurants() {
+            if (!restaurants.length) {
+                restaurantList.innerHTML = `<p class="empty">No restaurants available yet.</p>`;
+                return;
+            }
+
+            restaurantList.innerHTML = restaurants.map((restaurant) => `
+                <article class="item-card">
+                    <div class="item-heading">
+                        <h3>${restaurant.restName || "Unnamed restaurant"}</h3>
+                        <span class="badge">${restaurant.rating ?? "Unrated"}</span>
+                    </div>
+                    <p>${restaurant.cuisine || "Cuisine not provided."}</p>
+                    <form class="stack inline-form" data-restaurant-id="${restaurant._id}">
+                        <label>
+                            Restaurant Name
+                            <input name="restName" value="${restaurant.restName || ""}" required>
+                        </label>
+                        <label>
+                            Cuisine
+                            <input name="cuisine" value="${restaurant.cuisine || ""}">
+                        </label>
+                        <label>
+                            Rating
+                            <input name="rating" type="number" min="1" max="10" value="${restaurant.rating ?? ""}">
+                        </label>
+                        <label>
+                            Visit Date
+                            <input name="visitDate" type="date" value="${restaurant.visitDate ? new Date(restaurant.visitDate).toISOString().split("T")[0] : ""}">
+                        </label>
+                        <div class="actions">
+                            <button type="submit">Save</button>
+                            <button class="secondary" type="button" data-delete-restaurant-id="${restaurant._id}">Delete</button>
+                        </div>
+                    </form>
+                </article>
+            `).join("");
+        }
+
+        function renderMeals() {
+            if (!meals.length) {
+                mealList.innerHTML = `<p class="empty">No meals available yet.</p>`;
+                return;
+            }
+
+            mealList.innerHTML = meals.map((meal) => `
+                <article class="item-card">
+                    <div class="item-heading">
+                        <h3>${meal.meal || "Unnamed meal"}</h3>
+                        <span class="badge">${meal.rating ?? "Unrated"}</span>
+                    </div>
+                    <p><strong>Restaurant:</strong> ${meal.restName?.restName || "Unknown restaurant"}</p>
+                    <p>${meal.comments || "No comments yet."}</p>
+                    <form class="stack inline-form" data-meal-id="${meal._id}">
+                        <label>
+                            Restaurant
+                            <select name="restName" required>
+                                ${restaurantOptions(meal.restName?._id || "")}
+                            </select>
+                        </label>
+                        <label>
+                            Meal Name
+                            <input name="meal" value="${meal.meal || ""}" required>
+                        </label>
+                        <label>
+                            Rating
+                            <input name="rating" type="number" min="1" max="10" value="${meal.rating ?? ""}">
+                        </label>
+                        <label>
+                            Comments
+                            <textarea name="comments">${meal.comments || ""}</textarea>
+                        </label>
+                        <label>
+                            Visit Date
+                            <input name="visitDate" type="date" value="${meal.visitDate ? new Date(meal.visitDate).toISOString().split("T")[0] : ""}">
+                        </label>
+                        <div class="actions">
+                            <button type="submit">Save</button>
+                            <button class="secondary" type="button" data-delete-meal-id="${meal._id}">Delete</button>
+                        </div>
+                    </form>
+                </article>
+            `).join("");
+        }
+
+        async function refreshData() {
+            // Fetch both datasets together so the meal editor always renders with the
+            // current restaurant list that powers each relationship dropdown.
+            [restaurants, meals] = await Promise.all([
+                getRestaurants(),
+                getMeals()
+            ]);
+
+            renderRestaurants();
+            renderMeals();
+        }
+
+        restaurantList.addEventListener("submit", async (event) => {
+            const form = event.target.closest("[data-restaurant-id]");
+            if (!form) {
+                return;
+            }
+
+            event.preventDefault();
+            showMessage("", "");
+            const formData = new FormData(form);
+
+            try {
+                await updateRestaurant(form.dataset.restaurantId, {
+                    restName: formData.get("restName").trim(),
+                    cuisine: formData.get("cuisine").trim(),
+                    rating: formData.get("rating") || undefined,
+                    visitDate: formData.get("visitDate") || undefined
+                });
+
+                await refreshData();
+                showMessage("Restaurant updated.", "success");
+            } catch (error) {
+                showMessage(error.message || "Unable to update restaurant.", "error");
+            }
+        });
+
+        restaurantList.addEventListener("click", async (event) => {
+            const button = event.target.closest("[data-delete-restaurant-id]");
+            if (!button) {
+                return;
+            }
+
+            showMessage("", "");
+
+            try {
+                await deleteRestaurant(button.dataset.deleteRestaurantId);
+                await refreshData();
+                showMessage("Restaurant deleted.", "success");
+            } catch (error) {
+                showMessage(error.message || "Unable to delete restaurant.", "error");
+            }
+        });
+
+        mealList.addEventListener("submit", async (event) => {
+            const form = event.target.closest("[data-meal-id]");
+            if (!form) {
+                return;
+            }
+
+            event.preventDefault();
+            showMessage("", "");
+            const formData = new FormData(form);
+
+            try {
+                await updateMeal(form.dataset.mealId, {
+                    restName: formData.get("restName"),
+                    meal: formData.get("meal").trim(),
+                    rating: formData.get("rating") || undefined,
+                    comments: formData.get("comments").trim(),
+                    visitDate: formData.get("visitDate") || undefined
+                });
+
+                await refreshData();
+                showMessage("Meal updated.", "success");
+            } catch (error) {
+                showMessage(error.message || "Unable to update meal.", "error");
+            }
+        });
+
+        mealList.addEventListener("click", async (event) => {
+            const button = event.target.closest("[data-delete-meal-id]");
+            if (!button) {
+                return;
+            }
+
+            showMessage("", "");
+
+            try {
+                await deleteMeal(button.dataset.deleteMealId);
+                await refreshData();
+                showMessage("Meal deleted.", "success");
+            } catch (error) {
+                showMessage(error.message || "Unable to delete meal.", "error");
+            }
+        });
+
+        try {
+            await refreshData();
+        } catch (error) {
+            showMessage(error.message || "Unable to load review data.", "error");
+        }
+    </script>
+</body>
+</html>

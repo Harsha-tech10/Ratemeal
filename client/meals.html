@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meals | RateMeals</title>
+    <link rel="icon" href="/assets/logo.ico"/>
+    <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+    <main class="page">
+        <section class="card stack shell">
+            <div class="stack">
+                <h1>Meals Search</h1>
+                <p class="muted">Search, filter, and sort meals using the live API.</p>
+            </div>
+            <div id="message" aria-live="polite"></div>
+            <div class="grid two">
+                <label>
+                    Search Meal
+                    <input id="search" type="text" placeholder="Example: burger">
+                </label>
+                <label>
+                    Restaurant
+                    <select id="restaurant">
+                        <option value="">All restaurants</option>
+                    </select>
+                </label>
+                <label>
+                    Sort by Rating
+                    <select id="sort">
+                        <option value="">No sort</option>
+                        <option value="asc">Low to high</option>
+                        <option value="desc">High to low</option>
+                    </select>
+                </label>
+            </div>
+            <div class="row">
+                <button id="search-button" type="button">Search</button>
+                <button id="clear-button" class="secondary" type="button">Clear</button>
+                <a class="button-link" href="/dashboard.html">Dashboard</a>
+            </div>
+            <section class="stack">
+                <h2>Results</h2>
+                <div id="results" class="list"></div>
+            </section>
+        </section>
+    </main>
+    <script type="module" src="./meals.js"></script>
+</body>
+</html>

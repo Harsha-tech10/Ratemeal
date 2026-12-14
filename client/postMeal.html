@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Post Meal Review | RateMeals</title>
+    <link rel="icon" href="/assets/logo.ico"/>
+    <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+    <main class="page">
+        <section class="card stack">
+            <div class="stack">
+                <h1>Create Meal</h1>
+            </div>
+            <div id="message" aria-live="polite"></div>
+            <form id="meal-form" class="stack">
+                <label>
+                    Restaurant:
+                    <select id="restaurant" name="restaurant" required>
+                        <option value="">Select a restaurant</option>
+                    </select>
+                </label>
+                <label>
+                    Meal Name:
+                    <input id="meal" name="meal" required>
+                </label>
+                 <label>
+                    Rating:
+                    <input id="meal-rating" name="meal-rating" type="number" min="1" max="10">
+                </label>
+                <label>
+                    Comment:
+                    <textarea id="comment" name="comment" autocomplete="comment"></textarea>
+                </label>
+                <label>
+                    Date:
+                    <input id="review-date" name="review-date" type="date">
+                </label>
+                <button type="submit">Post</button>
+            </form>
+            <p><a href="/dashboard.html">Back to Dashboard</a></p>
+        </section>
+    </main>
+    <script type="module">
+        import { createMeal, getRestaurants } from "./services/apiService.js";
+        import { requireAuth } from "./auth/authGuards.js";
+
+        requireAuth();
+
+        const form = document.getElementById("meal-form");
+        const message = document.getElementById("message");
+        const restaurantSelect = document.getElementById("restaurant");
+
+        function showMessage(text, type) {
+            message.className = type;
+            message.textContent = text;
+        }
+
+        async function loadRestaurants() {
+            const restaurants = await getRestaurants();
+
+            restaurantSelect.innerHTML = `
+                <option value="">Select a restaurant</option>
+                ${restaurants.map((restaurant) => `
+                    <option value="${restaurant._id}">${restaurant.restName}</option>
+                `).join("")}
+            `;
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            showMessage("", "");
+
+            try {
+                await createMeal({
+                    restName: restaurantSelect.value,
+                    meal: document.getElementById("meal").value.trim(),
+                    rating: document.getElementById("meal-rating").value || undefined,
+                    comments: document.getElementById("comment").value.trim(),
+                    visitDate: document.getElementById("review-date").value || undefined
+                });
+
+                form.reset();
+                showMessage("Meal created successfully.", "success");
+            } catch (error) {
+                showMessage(error.message || "Unable to create meal.", "error");
+            }
+        });
+
+        try {
+            await loadRestaurants();
+        } catch (error) {
+            showMessage(error.message || "Unable to load restaurants.", "error");
+        }
+    </script>
+</body>
+</html>

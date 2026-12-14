@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wishlist | RateMeals</title>
+    <link rel="icon" href="/assets/logo.ico"/>
+    <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+    <main class="page">
+        <section class="card stack shell">
+            <div class="stack">
+                <h1>Wishlist</h1>
+                <p class="muted">What would you like to try next?</p>
+            </div>
+            <div id="message" aria-live="polite"></div>
+            <form id="wishlist-form" class="stack">
+                <label>
+                    Restaurant:
+                    <select id="restaurant" name="restaurant" required>
+                        <option value="">Select a restaurant</option>
+                    </select>
+                </label>
+                <label>
+                    Plans To Go:
+                    <select id="priority" name="select-priority">
+                        <option value=""></option>
+                        <option value="Soon">Soon</option>
+                        <option value="Later">Later</option>
+                        <option value="Whenever">Whenever</option>
+                    </select>
+                </label>
+                <label>
+                    Try Next:
+                    <textarea id="comment" name="comment" autocomplete="comment"></textarea>
+                </label>
+                <label>
+                    Date:
+                    <input id="review-date" name="review-date" type="date">
+                </label>
+                <button type="submit">Post</button>
+            </form>
+            <section class="stack">
+                <div class="row spread">
+                    <h2>Saved Wishlist Items</h2>
+                    <a class="button-link" href="/dashboard.html">Dashboard</a>
+                </div>
+                <div id="wishlist-items" class="list"></div>
+            </section>
+            <p><a href="/dashboard.html">Back to Dashboard</a></p>
+        </section>
+    </main>
+    <script type="module">
+        import { addToWishlist, deleteWishlist, getRestaurants, getWishlists, updateWishlist } from "./services/apiService.js";
+        import { requireAuth } from "./auth/authGuards.js";
+
+        requireAuth();
+
+        const form = document.getElementById("wishlist-form");
+        const message = document.getElementById("message");
+        const restaurantSelect = document.getElementById("restaurant");
+        const wishlistItems = document.getElementById("wishlist-items");
+        let restaurants = [];
+
+        function showMessage(text, type) {
+            message.className = type;
+            message.textContent = text;
+        }
+
+        // Reusing one option renderer keeps the create form and inline edit forms
+        // consistent whenever the restaurant catalog changes.
+        function restaurantOptions(selectedId = "") {
+            return restaurants.map((restaurant) => `
+                <option value="${restaurant._id}" ${restaurant._id === selectedId ? "selected" : ""}>
+                    ${restaurant.restName}
+                </option>
+            `).join("");
+        }
+
+        function renderWishlist(items) {
+            if (!items.length) {
+                wishlistItems.innerHTML = `<p class="empty">No wishlist items yet.</p>`;
+                return;
+            }
+
+            wishlistItems.innerHTML = items.map((item) => `
+                <article class="item-card">
+                    <div class="item-heading">
+                        <h3>${item.restName?.restName || "Unknown restaurant"}</h3>
+                        <span class="badge">${item.priority || "Later"}</span>
+                    </div>
+                    <p>${item.notes || "No notes yet."}</p>
+                    <form class="stack inline-form" data-update-id="${item._id}">
+                        <label>
+                            Restaurant
+                            <select name="restName" required>
+                                ${restaurantOptions(item.restName?._id || "")}
+                            </select>
+                        </label>
+                        <label>
+                            Priority
+                            <select name="priority">
+                                <option value="Soon" ${item.priority === "Soon" ? "selected" : ""}>Soon</option>
+                                <option value="Later" ${item.priority === "Later" ? "selected" : ""}>Later</option>
+                                <option value="Whenever" ${item.priority === "Whenever" ? "selected" : ""}>Whenever</option>
+                            </select>
+                        </label>
+                        <label>
+                            Notes
+                            <textarea name="notes">${item.notes || ""}</textarea>
+                        </label>
+                        <label>
+                            Added Date
+                            <input name="addedDate" type="date" value="${item.addedDate ? new Date(item.addedDate).toISOString().split("T")[0] : ""}">
+                        </label>
+                        <div class="actions">
+                            <button type="submit">Save</button>
+                            <button class="secondary delete-button" type="button" data-delete-id="${item._id}">Delete</button>
+                        </div>
+                    </form>
+                </article>
+            `).join("");
+        }
+
+        async function refreshWishlist() {
+            const items = await getWishlists();
+            renderWishlist(items);
+        }
+
+        async function loadRestaurants() {
+            restaurants = await getRestaurants();
+            restaurantSelect.innerHTML = `
+                <option value="">Select a restaurant</option>
+                ${restaurantOptions()}
+            `;
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            showMessage("", "");
+
+            try {
+                await addToWishlist({
+                    restName: restaurantSelect.value,
+                    priority: document.getElementById("priority").value || undefined,
+                    notes: document.getElementById("comment").value.trim(),
+                    addedDate: document.getElementById("review-date").value || undefined
+                });
+
+                form.reset();
+                await refreshWishlist();
+                showMessage("Wishlist item added.", "success");
+            } catch (error) {
+                showMessage(error.message || "Unable to add wishlist item.", "error");
+            }
+        });
+
+        wishlistItems.addEventListener("submit", async (event) => {
+            const updateForm = event.target.closest("[data-update-id]");
+            if (!updateForm) {
+                return;
+            }
+
+            event.preventDefault();
+            showMessage("", "");
+
+            const formData = new FormData(updateForm);
+
+            try {
+                await updateWishlist(updateForm.dataset.updateId, {
+                    restName: formData.get("restName"),
+                    priority: formData.get("priority") || undefined,
+                    notes: formData.get("notes").trim(),
+                    addedDate: formData.get("addedDate") || undefined
+                });
+
+                await refreshWishlist();
+                showMessage("Wishlist item updated.", "success");
+            } catch (error) {
+                showMessage(error.message || "Unable to update wishlist item.", "error");
+            }
+        });
+
+        wishlistItems.addEventListener("click", async (event) => {
+            const deleteButton = event.target.closest("[data-delete-id]");
+            if (!deleteButton) {
+                return;
+            }
+
+            showMessage("", "");
+
+            try {
+                await deleteWishlist(deleteButton.dataset.deleteId);
+                await refreshWishlist();
+                showMessage("Wishlist item deleted.", "success");
+            } catch (error) {
+                showMessage(error.message || "Unable to delete wishlist item.", "error");
+            }
+        });
+
+        try {
+            await loadRestaurants();
+            await refreshWishlist();
+        } catch (error) {
+            showMessage(error.message || "Unable to load wishlist data.", "error");
+        }
+    </script>
+</body>
+</html>
